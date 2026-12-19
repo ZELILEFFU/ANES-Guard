@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANES guard — On-Device Android DNS Shield</title>
+  <meta name="description" content="Lightweight, zero-lag local DNS ad, tracker, popup & adult blocker for Android." />
+  <style>
+    :root {
+      --bg: #0A0E17;
+      --bg-top: #0E1826;
+      --card: #131A26;
+      --card-hi: #182232;
+      --border: #1F2A3C;
+      --emerald: #00E5A3;
+      --sky: #38BDF8;
+      --text: #FFFFFF;
+      --muted: #8A99B0;
+      --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --glide: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 420px);
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+    a { color: inherit; text-decoration: none; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 20px 18px 64px; }
+
+    /* ColorOS-style Staggered Entrance (GPU transform + opacity only) */
+    .reveal {
+      opacity: 0;
+      transform: translateY(22px) scale(0.98);
+      transition: opacity 0.55s var(--glide), transform 0.6s var(--glide);
+    }
+    .reveal.in { opacity: 1; transform: translateY(0) scale(1); }
+
+    nav {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0 28px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: 1.2px; font-size: 1.05rem; }
+    .nav-links { display: flex; gap: 18px; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+    .nav-links a { transition: color 0.2s ease, transform 0.25s var(--spring); display: inline-block; }
+    .nav-links a:hover { color: var(--emerald); transform: translateY(-1px); }
+
+    .hero {
+      display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 34px; align-items: center;
+      padding: 12px 0 42px;
+    }
+    .badge {
+      display: inline-block; padding: 6px 14px; border-radius: 999px;
+      background: rgba(0, 229, 163, 0.11); border: 1px solid rgba(0, 229, 163, 0.35);
+      color: var(--emerald); font-size: 0.76rem; font-weight: 700; letter-spacing: 0.8px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 900; line-height: 1.1; margin-bottom: 14px; letter-spacing: -0.02em; }
+    h1 span { color: var(--emerald); }
+    .lead { color: var(--muted); font-size: 1rem; margin-bottom: 24px; max-width: 500px; }
+
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+    .btn {
+      padding: 13px 22px; border-radius: 14px; font-weight: 800; font-size: 0.95rem;
+      display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+      transition: transform 0.35s var(--spring), background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .btn:active { transform: scale(0.94); }
+    .btn-primary { background: var(--emerald); color: #0A0E17; border: 1px solid var(--emerald); }
+    .btn-primary:hover { transform: translateY(-2px) scale(1.02); }
+    .btn-secondary { background: var(--card); border: 1px solid var(--border); color: var(--text); }
+    .btn-secondary:hover { border-color: var(--emerald); transform: translateY(-2px); }
+
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .pill { background: var(--card); border: 1px solid var(--border); padding: 5px 12px; border-radius: 999px; }
+
+    /* Interactive ColorOS-Fluid Mini App Card */
+    .phone-card {
+      background: #0E1420;
+      border: 1px solid var(--border); border-radius: 26px; padding: 20px 18px;
+      transition: transform 0.4s var(--spring), border-color 0.3s ease;
+    }
+    .app-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .app-title { font-size: 0.82rem; font-weight: 800; letter-spacing: 1px; }
+    .status-chip {
+      font-size: 0.7rem; font-weight: 800; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--emerald); color: var(--emerald); background: rgba(0,229,163,0.12);
+      transition: all 0.3s var(--glide);
+    }
+    .status-chip.off { border-color: #64748B; color: #94A3B8; background: rgba(100,116,139,0.12); }
+
+    .shield-stage { position: relative; width: 148px; height: 148px; margin: 6px auto 10px; display: flex; align-items: center; justify-content: center; }
+    .shockwave {
+      position: absolute; inset: 10px; border-radius: 50%; border: 2px solid var(--emerald);
+      opacity: 0; pointer-events: none; transform: scale(0.9);
+    }
+    .shockwave.ping { animation: shock 0.65s var(--glide) forwards; }
+    @keyframes shock {
+      0% { opacity: 0.75; transform: scale(0.9); }
+      100% { opacity: 0; transform: scale(1.48); }
+    }
+
+    .ring {
+      width: 126px; height: 126px; border-radius: 50%;
+      background: #131B29; border: 2.5px solid var(--emerald);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; user-select: none;
+      transition: transform 0.38s var(--spring), border-color 0.25s ease, background-color 0.25s ease;
+    }
+    .ring:active { transform: scale(0.91); }
+    .ring.off { border-color: #475569; background: #101622; }
+    .ring svg { width: 42px; height: 42px; margin-bottom: 4px; transition: transform 0.4s var(--spring); }
+    .ring:hover svg { transform: scale(1.06); }
+    .ring-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 1px; }
+
+    .mini-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+    .mini-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; }
+    .mini-lbl { font-size: 0.65rem; font-weight: 700; color: var(--muted); letter-spacing: 0.8px; }
+    .mini-val { font-size: 1.25rem; font-weight: 900; color: var(--emerald); overflow: hidden; height: 28px; display: flex; align-items: center; }
+    .mini-val.blue { color: var(--sky); }
+    .roll-num { display: inline-block; transition: transform 0.28s var(--spring), opacity 0.2s ease; }
+    .roll-num.bump { transform: translateY(-6px) scale(1.08); opacity: 0.5; }
+
+    .toggles { display: grid; gap: 8px; }
+    .t-row {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 12px; display: flex; justify-content: space-between; align-items: center;
+      cursor: pointer; transition: transform 0.3s var(--spring), border-color 0.25s ease;
+    }
+    .t-row:active { transform: scale(0.97); }
+    .t-row.on { border-color: rgba(0, 229, 163, 0.32); }
+    .t-name { font-size: 0.82rem; font-weight: 700; }
+    .sw {
+      width: 42px; height: 24px; border-radius: 999px; background: #1F2A3C;
+      position: relative; transition: background-color 0.25s ease; flex-shrink: 0;
+    }
+    .sw.on { background: var(--emerald); }
+    .sw-knob {
+      width: 18px; height: 18px; border-radius: 50%; background: #94A3B8;
+      position: absolute; top: 3px; left: 3px;
+      transition: transform 0.38s var(--spring), background-color 0.2s ease;
+    }
+    .sw.on .sw-knob { transform: translateX(18px); background: #0A0E17; }
+
+    .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0 46px; }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px;
+      transition: transform 0.35s var(--spring), border-color 0.25s ease;
+    }
+    .stat-card:hover { transform: translateY(-3px); border-color: #2E3F5B; }
+    .stat-v { font-size: 1.55rem; font-weight: 900; color: var(--emerald); }
+    .stat-v.blue { color: var(--sky); }
+    .stat-l { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+
+    .sec-title { font-size: 0.78rem; font-weight: 800; letter-spacing: 1.4px; color: var(--muted); text-transform: uppercase; margin-bottom: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 44px; }
+    .feat {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 20px;
+      transition: transform 0.38s var(--spring), border-color 0.25s ease, background-color 0.25s ease;
+    }
+    .feat:hover { transform: translateY(-4px); border-color: rgba(0,229,163,0.4); background: var(--card-hi); }
+    .feat h3 { font-size: 1rem; margin-bottom: 8px; }
+    .feat p { font-size: 0.88rem; color: var(--muted); }
+
+    .faq-list { display: grid; gap: 10px; margin-bottom: 44px; }
+    .faq-item { background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .faq-q {
+      width: 100%; background: none; border: none; color: var(--text); text-align: left;
+      padding: 16px 18px; font-size: 0.94rem; font-weight: 700; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .faq-arrow { color: var(--emerald); transition: transform 0.35s var(--spring); font-size: 1.1rem; }
+    .faq-item.open .faq-arrow { transform: rotate(45deg); }
+    .faq-a {
+      max-height: 0; overflow: hidden; opacity: 0; padding: 0 18px;
+      color: var(--muted); font-size: 0.88rem;
+      transition: max-height 0.35s var(--glide), opacity 0.28s ease, padding 0.3s ease;
+    }
+    .faq-item.open .faq-a { max-height: 160px; opacity: 1; padding: 0 18px 16px; }
+
+    .privacy-box { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 24px; margin-bottom: 36px; }
+    .privacy-box h2 { font-size: 1.2rem; margin-bottom: 8px; }
+    .privacy-box p, .privacy-box li { color: var(--muted); font-size: 0.9rem; }
+    .privacy-box ul { margin: 10px 0 0 18px; display: grid; gap: 6px; }
+
+    footer {
+      border-top: 1px solid var(--border); padding-top: 22px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+      color: var(--muted); font-size: 0.84rem;
+    }
+
+    @media (max-width: 780px) {
+      .hero { grid-template-columns: 1fr; }
+      .hero-text { text-align: center; }
+      .lead { margin-left: auto; margin-right: auto; }
+      .cta-row, .pills { justify-content: center; }
+      .stats-bar { grid-template-columns: repeat(2, 1fr); }
+      .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="reveal">
+      <div class="brand">
+        <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
+          <path d="M32 5L55 14V33C54 45 45 54 32 59C19 54 10 45 9 33V14L32 5Z" fill="rgba(0,229,163,0.14)" stroke="#00E5A3" stroke-width="4.5" stroke-linejoin="round"/>
+          <path d="M22 32L29 39L43 24" stroke="#00E5A3" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        ANES GUARD
+      </div>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
+        <a href="#privacy">Privacy</a>
+        <a href="https://github.com/ZELILEFFU/ANES-Guard" target="_blank">GitHub</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <div class="hero-text reveal" style="transition-delay:60ms">
+        <div class="badge">v1.1 • ON-DEVICE ANDROID DNS SHIELD</div>
+        <h1>Block Ads &amp; Popups.<br /><span>Zero Battery Drain.</span></h1>
+        <p class="lead">
+          A lightweight local DNS tunnel for Android. Stops ad banners, trackers, scam popups, and adult sites on-device while keeping Google &amp; YouTube loading instantly.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/ZELILEFFU/ANES-Guard/releases/download/v1.1.0/AnesGuard-v1.1.apk">
+            ⬇ Download v1.1 APK
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/ZELILEFFU/ANES-Guard/releases/latest" target="_blank">
+            Release Notes
+          </a>
+        </div>
+        <div class="pills">
+          <span class="pill">7.55 MB • Android 8.0+</span>
+          <span class="pill">Uptodown: In Review</span>
+          <span class="pill">APKPure: In Review</span>
+        </div>
+      </div>
+
+      <div class="phone-card reveal" style="transition-delay:140ms">
+        <div class="app-top">
+          <span class="app-title">ANES GUARD DEMO</span>
+          <span id="statusChip" class="status-chip">● ACTIVE</span>
+        </div>
+        <div class="shield-stage">
+          <div id="shock" class="shockwave"></div>
+          <div id="ring" class="ring" onclick="toggleShield()">
+            <svg viewBox="0 0 64 64" fill="none">
+              <path id="sPath" d="M32 5L55 14V33C54 45 45 54 32 59C19 54 10 45 9 33V14L32 5Z" fill="rgba(0,229,163,0.16)" stroke="#00E5A3" stroke-width="4.5" stroke-linejoin="round"/>
+              <path id="sMark" d="M22 32L29 39L43 24" stroke="#00E5A3" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="ringLabel" class="ring-label">PROTECTED</span>
+          </div>
+        </div>
+        <div class="mini-stats">
+          <div class="mini-box">
+            <div class="mini-lbl">BLOCKED</div>
+            <div class="mini-val"><span id="blockNum" class="roll-num">752</span></div>
+          </div>
+          <div class="mini-box">
+            <div class="mini-lbl">FILTERS ON</div>
+            <div class="mini-val blue"><span id="filterNum">3 / 3</span></div>
+          </div>
+        </div>
+        <div class="toggles">
+          <div class="t-row on" onclick="toggleSwitch(this, 0)">
+            <span class="t-name">Ads &amp; Trackers</span>
+            <div class="sw on"><div class="sw-knob"></div></div>
+          </div>
+          <div class="t-row on" onclick="toggleSwitch(this, 1)">
+            <span class="t-name">Inappropriate / Adult</span>
+            <div class="sw on"><div class="sw-knob"></div></div>
+          </div>
+          <div class="t-row on" onclick="toggleSwitch(this, 2)">
+            <span class="t-name">Scam &amp; Popups</span>
+            <div class="sw on"><div class="sw-knob"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="stats-bar">
+      <div class="stat-card reveal" style="transition-delay:40ms"><div class="stat-v">0.1%</div><div class="stat-l">Tested battery usage</div></div>
+      <div class="stat-card reveal" style="transition-delay:90ms"><div class="stat-v blue">0</div><div class="stat-l">CPU wake-ups</div></div>
+      <div class="stat-card reveal" style="transition-delay:140ms"><div class="stat-v">3</div><div class="stat-l">Custom shield toggles</div></div>
+      <div class="stat-card reveal" style="transition-delay:190ms"><div class="stat-v blue">100%</div><div class="stat-l">Free &amp; no accounts</div></div>
+    </div>
+
+    <div id="features" class="sec-title reveal">Why ANES guard</div>
+    <div class="grid-3">
+      <div class="feat reveal" style="transition-delay:50ms">
+        <h3>🛡️ Ads &amp; Trackers</h3>
+        <p>Blocks ad networks and analytics domains at the DNS layer before banners can waste your data.</p>
+      </div>
+      <div class="feat reveal" style="transition-delay:110ms">
+        <h3>🚫 Adult &amp; Popup Shield</h3>
+        <p>Dedicated toggles to block NSFW websites, malicious redirects, and deceptive popups.</p>
+      </div>
+      <div class="feat reveal" style="transition-delay:170ms">
+        <h3>⚡ Fast Local Tunnel</h3>
+        <p>Only inspects tiny DNS lookups—normal browsing, videos, and downloads stay full speed.</p>
+      </div>
+    </div>
+
+    <div id="faq" class="sec-title reveal">Quick Setup &amp; FAQ</div>
+    <div class="faq-list reveal">
+      <div class="faq-item">
+        <button class="faq-q" onclick="toggleFaq(this)">Why should I turn off Android Private DNS? <span class="faq-arrow">+</span></button>
+        <div class="faq-a">Android's built-in Private DNS bypasses local VPN DNS filtering. Set system Private DNS to <strong>Off</strong> or <strong>Automatic</strong> so ANES guard can filter domains properly.</div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q" onclick="toggleFaq(this)">Does it slow down my internet or drain battery? <span class="faq-arrow">+</span></button>
+        <div class="faq-a">No. Unlike external VPNs that proxy all traffic, ANES guard only filters DNS lookups locally—tested at ~0.1% battery with 0 wake-ups.</div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q" onclick="toggleFaq(this)">Does it block in-app video ads like YouTube? <span class="faq-arrow">+</span></button>
+        <div class="faq-a">DNS blockers stop banner ads, trackers, popups, and adult domains across apps and sites. First-party ads served from the same domain as videos cannot be blocked via DNS alone.</div>
+      </div>
+    </div>
+
+    <section id="privacy" class="privacy-box reveal">
+      <h2>Privacy Policy</h2>
+      <p>ANES guard filters DNS locally on your device—your data stays yours.</p>
+      <ul>
+        <li><strong>Zero Logging:</strong> No browsing history, DNS logs, or personal data are collected or sold.</li>
+        <li><strong>Local VpnService:</strong> Used exclusively on-device to inspect DNS requests.</li>
+        <li><strong>Contact:</strong> <a href="mailto:zelf.anes.08@gmail.com" style="color:var(--emerald)">zelf.anes.08@gmail.com</a></li>
+      </ul>
+    </section>
+
+    <footer class="reveal">
+      <div>Built by <strong>Anes</strong> 🇩🇿 • Kotlin &amp; Jetpack Compose</div>
+      <div><a href="https://github.com/ZELILEFFU/ANES-Guard" target="_blank">github.com/ZELILEFFU/ANES-Guard</a></div>
+    </footer>
+  </div>
+
+  <script>
+    let active = true;
+    let blocked = 752;
+    const filters = [true, true, true];
+
+    function toggleShield() {
+      active = !active;
+      const ring = document.getElementById('ring');
+      const chip = document.getElementById('statusChip');
+      const lbl = document.getElementById('ringLabel');
+      const sPath = document.getElementById('sPath');
+      const sMark = document.getElementById('sMark');
+      const shock = document.getElementById('shock');
+
+      if (active) {
+        ring.classList.remove('off');
+        chip.classList.remove('off');
+        chip.textContent = '● ACTIVE';
+        lbl.textContent = 'PROTECTED';
+        sPath.setAttribute('stroke', '#00E5A3');
+        sPath.setAttribute('fill', 'rgba(0,229,163,0.16)');
+        sMark.setAttribute('stroke', '#00E5A3');
+        sMark.setAttribute('d', 'M22 32L29 39L43 24');
+        shock.classList.remove('ping');
+        void shock.offsetWidth;
+        shock.classList.add('ping');
+        bumpCount();
+      } else {
+        ring.classList.add('off');
+        chip.classList.add('off');
+        chip.textContent = '○ PAUSED';
+        lbl.textContent = 'TAP TO START';
+        sPath.setAttribute('stroke', '#64748B');
+        sPath.setAttribute('fill', 'rgba(100,116,139,0.08)');
+        sMark.setAttribute('stroke', '#64748B');
+        sMark.setAttribute('d', 'M27 25V41M37 25V41');
+      }
+    }
+
+    function bumpCount() {
+      blocked += Math.floor(Math.random() * 4) + 1;
+      const el = document.getElementById('blockNum');
+      el.classList.add('bump');
+      setTimeout(() => {
+        el.textContent = blocked;
+        el.classList.remove('bump');
+      }, 140);
+    }
+
+    function toggleSwitch(row, idx) {
+      filters[idx] = !filters[idx];
+      const sw = row.querySelector('.sw');
+      row.classList.toggle('on', filters[idx]);
+      sw.classList.toggle('on', filters[idx]);
+      const count = filters.filter(Boolean).length;
+      document.getElementById('filterNum').textContent = count + ' / 3';
+      if (active) bumpCount();
+    }
+
+    function toggleFaq(btn) {
+      btn.parentElement.classList.toggle('open');
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add('in');
+          observer.unobserve(e.target);
+        }
+      });
+    }, { threshold: 0.08 });
+
+    document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
+    setTimeout(() => {
+      document.querySelectorAll('.reveal').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.top < window.innerHeight) el.classList.add('in');
+      });
+    }, 120);
+  </script>
+</body>
+</html>
